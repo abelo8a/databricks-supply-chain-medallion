@@ -8,35 +8,72 @@
 
 End-to-end **Data Engineering & Analytics** project built on **Databricks** and **Delta Lake**, implementing a multi-layered **Medallion Architecture** (`Bronze → Silver → Gold`) governed by **Unity Catalog**. The pipeline ingests multi-day logistics data, enforces automated data quality rules, tracks historical supplier pricing via **SCD Type 2**, and computes core supply chain KPIs (**PPV** and **OTIF**).
 
-### 🏗️ Architecture & Business KPIs
+## 🏗️ Architecture & Business KPIs
 
-```text
-[Synthetic CSV Data: Day 1 & Day 2] 
-       │
-       ▼ (Unity Catalog Volumes: /Volumes/workspace/supply_bronze/raw_files/)
-┌──────────────────────────────────────────────────────────────────────┐
-│ 🥉 BRONZE LAYER (workspace.supply_bronze)                            │
-│ • Incremental ingestion via Auto Loader (cloudFiles)                 │
-│ • Schema inference & ingestion audit metadata (_metadata.file_path)  │
-└──────────────────────────────────────────────────────────────────────┘
-       │
-       ▼ (PySpark Deduplication, Cleansing & Delta MERGE)
-┌──────────────────────────────────────────────────────────────────────┐
-│ 🥈 SILVER LAYER (workspace.supply_silver)                            │
-│ • Deterministic deduplication via Window Functions (row_number)      │
-│ • Country anomaly remediation ('pais_invalido' / Hamburg -> Germany) │
-│ • Financial & Logistics enrichment: PPV & OTIF calculation           │
-│ • SCD Type 2 Dimension for Supplier Rate History (Delta MERGE)       │
-│ • Liquid Clustering (CLUSTER BY), Time Travel & Unity Catalog RLS    │
-└──────────────────────────────────────────────────────────────────────┘
-       │
-       ▼ (Aggregations, Window Functions & Lakeflow DLT)
-┌──────────────────────────────────────────────────────────────────────┐
-│ 🥇 GOLD LAYER (workspace.supply_gold)                                │
-│ • Supplier PPV & OTIF Scorecard (gold_kpis_proveedores_ppv)          │
-│ • Monthly Freight & Transit Efficiency (gold_desempeno_transporte)   │
-│ • Declarative ETL Pipeline via Lakeflow (Streaming Tables & MVs)     │
-└──────────────────────────────────────────────────────────────────────┘
+The data pipeline processes synthetic supply chain records with intentional anomalies through a full Medallion lifecycle in Databricks, covering ingestion, SCD Type 2 history, governance, and declarative orchestration:
+
+```mermaid
+flowchart TD
+    %% Styles
+    classDef raw fill:#f4f4f4,stroke:#666,stroke-width:1px,color:#000;
+    classDef bronze fill:#cd7f32,stroke:#8b4513,stroke-width:2px,color:#fff;
+    classDef silver fill:#c0c0c0,stroke:#708090,stroke-width:2px,color:#000;
+    classDef gold fill:#ffd700,stroke:#b8860b,stroke-width:2px,color:#000;
+    classDef ops fill:#e1f5fe,stroke:#0288d1,stroke-width:1.5px,color:#000;
+
+    subgraph S1 ["1. Synthetic Data Generation (Unity Catalog Volumes)"]
+        M00A["00_generate_supply_chain_day1.ipynb<br/>(1,000 initial orders + anomalies)"]:::raw
+        M00B["00_generate_supply_chain_day2.ipynb<br/>(Incremental load + CDC updates)"]:::raw
+    end
+
+    subgraph S2 ["2. Bronze Layer (workspace.supply_bronze)"]
+        M02["02_bronze_autoloader_ingestion.ipynb<br/>(Auto Loader cloudFiles + _metadata.file_path)"]:::bronze
+    end
+
+    subgraph S3 ["3. Silver Layer (workspace.supply_silver)"]
+        M03["03_silver_cleansing_ppv_udf.ipynb<br/>(Deduplication, 'pais_invalido' fix, PPV & OTIF)"]:::silver
+        M04["04_silver_cdc_merge_scd2.ipynb<br/>(SCD Type 2 Supplier Rate History via MERGE)"]:::silver
+    end
+
+    subgraph S4 ["4. Gold Layer (workspace.supply_gold)"]
+        M05["05_gold_business_aggregates.ipynb<br/>(gold_kpis_proveedores_ppv & gold_desempeno_transporte)"]:::gold
+        M10["10_analytical_window_functions.ipynb<br/>(Supplier rankings, moving averages, LAG/LEAD)"]:::gold
+    end
+
+    subgraph S5 ["5. Optimization, Governance & Orchestration"]
+        direction LR
+        M06["06_liquid_clustering<br/>(CLUSTER BY layout)"]:::ops
+        M07["07_delta_time_travel<br/>(History & Restore)"]:::ops
+        M08["08_delta_vacuum<br/>(Storage cleanup)"]:::ops
+        M09["09_governance_security<br/>(Unity Catalog RLS & Masking)"]:::ops
+        M11["11_lakeflow_pipelines.py<br/>(Streaming Tables & MVs)"]:::ops
+    end
+
+    M00A & M00B -->|"/Volumes/workspace/supply_bronze/raw_files/"| M02
+    M02 --> M03
+    M03 --> M04
+    M04 --> M05
+    M04 --> M10
+    S4 -.-> S5
+```
+
+### 📋 Module Breakdown
+
+| Stage | Notebook / Script | Technical Implementation & Business Logic |
+| :--- | :--- | :--- |
+| **Landing** | `00_generate_supply_chain_day1.ipynb` | Generates initial CSV dataset (1,000 orders with real companies, standard vs. actual prices, and intentional anomalies). |
+| **Landing** | `00_generate_supply_chain_day2.ipynb` | Generates Day 2 incremental CSV data to simulate new orders and status updates in `/Volumes/workspace/supply_bronze/raw_files/`. |
+| **Bronze** | `02_bronze_autoloader_ingestion.ipynb` | Incremental ingestion into `workspace.supply_bronze` via **Auto Loader** (`cloudFiles`) with schema inference and `_metadata.file_path` audit tracking. |
+| **Silver** | `03_silver_cleansing_ppv_udf.ipynb` | Deterministic deduplication (`row_number`), country anomaly remediation (`pais_invalido` / Hamburg $\rightarrow$ Germany), and **PPV & OTIF** enrichment. |
+| **Silver** | `04_silver_cdc_merge_scd2.ipynb` | Maintains **SCD Type 2** dimension history for Supplier Rates using **Delta MERGE** (`workspace.supply_silver`). |
+| **Gold** | `05_gold_business_aggregates.ipynb` | Builds executive KPI tables (`gold_kpis_proveedores_ppv` and `gold_desempeno_transporte`) in `workspace.supply_gold`. |
+| **Optimiz.** | `06_liquid_clustering_optimization.ipynb` | Optimizes physical data layout using **Liquid Clustering** (`CLUSTER BY`). |
+| **Delta Ops** | `07_delta_time_travel_recovery.ipynb` | Demonstrates version auditing (`DESCRIBE HISTORY`) and point-in-time recovery (`RESTORE`). |
+| **Delta Ops** | `08_delta_vacuum_storage_cleanup.ipynb` | Runs `VACUUM` to purge unreferenced files and optimize cloud storage costs. |
+| **Governance** | `09_governance_row_column_security.ipynb` | Enforces fine-grained access control via **Unity Catalog** Row-Level Security (RLS) and Column Masking. |
+| **Analytics** | `10_analytical_window_functions.ipynb` | Computes advanced supply chain metrics using SQL/PySpark **Window Functions**. |
+| **Orchestr.** | `11_lakeflow_declarative_pipelines.py` | Consolidates the end-to-end ETL flow using **Lakeflow Declarative Pipelines** (Streaming Tables & Materialized Views). |
+
 ```
 
 #### 📊 Core Supply Chain Metrics Implemented
@@ -103,35 +140,73 @@ databricks-supply-chain-medallion/
 
 Proyecto integral de **Ingeniería de Datos y Analítica** construido en **Databricks** y **Delta Lake**, implementando una **Arquitectura Medallion** (`Bronze → Silver → Gold`) gobernada mediante **Unity Catalog**. El pipeline ingesta datos logísticos multi-día, aplica reglas automatizadas de calidad de datos, rastrea tarifas históricas de proveedores mediante **SCD Tipo 2** y calcula KPIs clave de cadena de suministro (**PPV** y **OTIF**).
 
-### 🏗️ Arquitectura y KPIs de Negocio
+## 🏗️ Arquitectura y KPIs de Negocio
 
-```text
-[Datos Sintéticos CSV: Día 1 y Día 2] 
-       │
-       ▼ (Volúmenes en Unity Catalog: /Volumes/workspace/supply_bronze/raw_files/)
-┌──────────────────────────────────────────────────────────────────────┐
-│ 🥉 CAPA BRONZE (workspace.supply_bronze)                             │
-│ • Ingesta incremental mediante Auto Loader (cloudFiles)              │
-│ • Inferencia de esquema y metadatos de auditoría (_metadata.file_path)│
-└──────────────────────────────────────────────────────────────────────┘
-       │
-       ▼ (Deduplicación PySpark, Limpieza y Delta MERGE)
-┌──────────────────────────────────────────────────────────────────────┐
-│ 🥈 CAPA SILVER (workspace.supply_silver)                             │
-│ • Deduplicación determinística con Window Functions (row_number)     │
-│ • Remediación de anomalías ('pais_invalido' / Hamburg -> Germany)    │
-│ • Enriquecimiento financiero y logístico: cálculo de PPV y OTIF      │
-│ • Dimensión SCD Tipo 2 para historial de tarifas (Delta MERGE)       │
-│ • Liquid Clustering (CLUSTER BY), Time Travel y RLS en Unity Catalog │
-└──────────────────────────────────────────────────────────────────────┘
-       │
-       ▼ (Agregaciones, Window Functions y Lakeflow DLT)
-┌──────────────────────────────────────────────────────────────────────┐
-│ 🥇 CAPA GOLD (workspace.supply_gold)                                 │
-│ • Scorecard de Proveedores PPV y OTIF (gold_kpis_proveedores_ppv)    │
-│ • Eficiencia Mensual de Flete y Tránsito (gold_desempeno_transporte) │
-│ • Pipeline Declarativo ETL con Lakeflow (Streaming Tables y MVs)     │
-└──────────────────────────────────────────────────────────────────────┘
+El pipeline procesa registros sintéticos de cadena de suministro con anomalías intencionales a través de un ciclo de vida completo bajo arquitectura Medallion en Databricks, abarcando ingesta incremental, historial SCD Tipo 2, gobernanza y orquestación declarativa:
+
+```mermaid
+flowchart TD
+    %% Estilos
+    classDef raw fill:#f4f4f4,stroke:#666,stroke-width:1px,color:#000;
+    classDef bronze fill:#cd7f32,stroke:#8b4513,stroke-width:2px,color:#fff;
+    classDef silver fill:#c0c0c0,stroke:#708090,stroke-width:2px,color:#000;
+    classDef gold fill:#ffd700,stroke:#b8860b,stroke-width:2px,color:#000;
+    classDef ops fill:#e1f5fe,stroke:#0288d1,stroke-width:1.5px,color:#000;
+
+    subgraph S1 ["1. Generación de Datos Sintéticos (Unity Catalog Volumes)"]
+        M00A["00_generate_supply_chain_day1.ipynb<br/>(1,000 órdenes iniciales + anomalías)"]:::raw
+        M00B["00_generate_supply_chain_day2.ipynb<br/>(Carga incremental + actualizaciones CDC)"]:::raw
+    end
+
+    subgraph S2 ["2. Capa Bronze (workspace.supply_bronze)"]
+        M02["02_bronze_autoloader_ingestion.ipynb<br/>(Auto Loader cloudFiles + _metadata.file_path)"]:::bronze
+    end
+
+    subgraph S3 ["3. Capa Silver (workspace.supply_silver)"]
+        M03["03_silver_cleansing_ppv_udf.ipynb<br/>(Deduplicación, corrección 'pais_invalido', PPV y OTIF)"]:::silver
+        M04["04_silver_cdc_merge_scd2.ipynb<br/>(Historial de tarifas SCD Tipo 2 vía MERGE)"]:::silver
+    end
+
+    subgraph S4 ["4. Capa Gold (workspace.supply_gold)"]
+        M05["05_gold_business_aggregates.ipynb<br/>(gold_kpis_proveedores_ppv y gold_desempeno_transporte)"]:::gold
+        M10["10_analytical_window_functions.ipynb<br/>(Rankings de proveedores, promedios móviles, LAG/LEAD)"]:::gold
+    end
+
+    subgraph S5 ["5. Optimización, Gobernanza y Orquestación"]
+        direction LR
+        M06["06_liquid_clustering<br/>(Diseño físico CLUSTER BY)"]:::ops
+        M07["07_delta_time_travel<br/>(Historial y Restore)"]:::ops
+        M08["08_delta_vacuum<br/>(Limpieza de almacenamiento)"]:::ops
+        M09["09_governance_security<br/>(Unity Catalog RLS y Masking)"]:::ops
+        M11["11_lakeflow_pipelines.py<br/>(Streaming Tables y MVs)"]:::ops
+    end
+
+    M00A & M00B -->|"/Volumes/workspace/supply_bronze/raw_files/"| M02
+    M02 --> M03
+    M03 --> M04
+    M04 --> M05
+    M04 --> M10
+    S4 -.-> S5
+```
+
+### 📋 Desglose de Módulos
+
+| Etapa | Notebook / Script | Implementación Técnica y Lógica de Negocio |
+| :--- | :--- | :--- |
+| **Landing** | `00_generate_supply_chain_day1.ipynb` | Genera el dataset CSV inicial (1,000 órdenes con empresas reales, precios estándar vs. reales y anomalías intencionales). |
+| **Landing** | `00_generate_supply_chain_day2.ipynb` | Genera los datos incrementales del Día 2 para simular nuevas órdenes y cambios de estado en `/Volumes/workspace/supply_bronze/raw_files/`. |
+| **Bronze** | `02_bronze_autoloader_ingestion.ipynb` | Ingesta incremental hacia `workspace.supply_bronze` mediante **Auto Loader** (`cloudFiles`) con inferencia de esquema y auditoría `_metadata.file_path`. |
+| **Silver** | `03_silver_cleansing_ppv_udf.ipynb` | Deduplicación determinista (`row_number`), remediación de anomalías de país (`pais_invalido` / Hamburg $\rightarrow$ Germany) y cálculo de **PPV y OTIF**. |
+| **Silver** | `04_silver_cdc_merge_scd2.ipynb` | Mantiene el historial dimensional **SCD Tipo 2** para tarifas de proveedores mediante **Delta MERGE** (`workspace.supply_silver`). |
+| **Gold** | `05_gold_business_aggregates.ipynb` | Construye las tablas ejecutivas de KPIs (`gold_kpis_proveedores_ppv` y `gold_desempeno_transporte`) en `workspace.supply_gold`. |
+| **Optimiz.** | `06_liquid_clustering_optimization.ipynb` | Optimiza el almacenamiento físico de los datos utilizando **Liquid Clustering** (`CLUSTER BY`). |
+| **Delta Ops** | `07_delta_time_travel_recovery.ipynb` | Demuestra auditoría de versiones (`DESCRIBE HISTORY`) y recuperación ante errores en el tiempo (`RESTORE`). |
+| **Delta Ops** | `08_delta_vacuum_storage_cleanup.ipynb` | Ejecuta `VACUUM` para purgar archivos huérfanos y optimizar costos de almacenamiento en la nube. |
+| **Gobernanza** | `09_governance_row_column_security.ipynb` | Aplica control de acceso granular mediante **Unity Catalog** con seguridad a nivel de fila (RLS) y enmascaramiento de columnas. |
+| **Analítica** | `10_analytical_window_functions.ipynb` | Calcula métricas avanzadas de cadena de suministro usando **Window Functions** en SQL/PySpark. |
+| **Orquest.** | `11_lakeflow_declarative_pipelines.py` | Consolida el flujo ETL de extremo a extremo usando **Lakeflow Declarative Pipelines** (Streaming Tables y Materialized Views). |
+
+
 ```
 
 #### 📊 Métricas Clave de Supply Chain Implementadas
