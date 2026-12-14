@@ -1,9 +1,14 @@
+# Módulo 11: Lakeflow Declarative Pipelines (DLT) con Reglas de Calidad
+# Define un pipeline ETL declarativo de extremo a extremo (Bronze → Silver → Gold) gestionado automáticamente por Databricks, incorporando validación de calidad de datos en tiempo real (Expectations) y vistas materializadas
+
 from pyspark import pipelines as dp
 from pyspark.sql.functions import (
     col, trim, initcap, lower, when, lit, to_date,
     round as spark_round, current_timestamp, count, sum as spark_sum
 )
 from pyspark.sql.types import IntegerType, DecimalType
+
+# Bloque 1 (bronze_dlt_supply_chain): Definición de @dp.table para ingesta incremental continua desde el Volumen mediante cloudFiles
 
 # 1. CAPA BRONZE: Streaming Table leyendo con Auto Loader (cloudFiles)
 @dp.table(
@@ -20,6 +25,8 @@ def bronze_dlt_supply_chain():
         .withColumn("archivo_origen", col("_metadata.file_path"))
         .withColumn("fecha_ingesta_dlt", current_timestamp())
     )
+
+# Bloque 2 (silver_dlt_envios_validados): Limpieza, cálculo de PPV y aplicación de reglas de calidad (@dp.expect_or_drop y @dp.expect) antes de admitir registros en Silver.
 
 # 2. CAPA SILVER: Streaming Table con Reglas de Calidad (Expectations)
 @dp.table(
@@ -58,6 +65,8 @@ def silver_dlt_envios_validados():
             col("fecha_ingesta_dlt")
         )
     )
+
+# Bloque 3 (gold_dlt_resumen_regional): Definición de @dp.materialized_view ejecutiva con el resumen de envíos y variación PPV por región y país.
 
 # 3. CAPA GOLD: Materialized View con agregaciones ejecutivas automáticas
 @dp.materialized_view(
