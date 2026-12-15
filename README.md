@@ -138,6 +138,28 @@ databricks-supply-chain-medallion/
 The Silver/Gold Delta tables are connected to **Power BI Desktop** using a Star Schema (`envios_limpios` + `dim_tarifas_proveedores_scd2`) with custom **DAX measures** (`RANKX`, `CALCULATE`, `ALL`) to monitor Purchase Price Variance (**PPV**) and On-Time Delivery (**OTD**).
 
 ![Supply Chain Control Tower](images/supply_chain_dashboard.png)
+
+### 📐 DAX Measures & Data Modeling
+
+The report implements a **Star Schema** linking the fact table (`envios_limpios`) with the active records (`es_registro_actual = True`) of the SCD Type 2 supplier rate dimension (`dim_tarifas_proveedores_scd2`) via a composite key (`proveedor|producto|region`). All metrics are organized in a dedicated `_Medidas` table across four display folders:
+
+* **01. Costs & PPV (`Costos y PPV`)**
+  * `Gasto Total Real`: Total actual procurement spend (`SUM`).
+  * `Gasto Estandar Base`: Baseline standard cost (`[Gasto Total Real] - [PPV Total ($)]`).
+  * `PPV Total ($)`: Net Purchase Price Variance in currency (`SUM`).
+  * `PPV (%)`: Percentage price variance against standard cost (`DIVIDE`).
+  * `Costo Promedio por Orden`: Average spend per shipment (`DIVIDE`).
+* **02. Service Level (`Nivel de Servicio - OTD`)**
+  * `% On-Time (OTD)`: Percentage of shipments delivered on or before the promised date (`CALCULATE` + `DIVIDE`).
+  * `% OTD Global`: Company-wide OTD benchmark unaffected by row-level filters (`CALCULATE` + `ALL`).
+  * `Desviacion vs OTD Global`: Variance in percentage points between a specific supplier/region and the global average.
+* **03. Volume & Risk (`Volumen y Riesgo`)**
+  * `Total Ordenes`: Total unique shipments (`DISTINCTCOUNT`).
+  * `Ordenes con Sobrecosto`: Count of orders with unfavorable price variance (`ppv_monto > 0`).
+  * `% Ordenes con Sobrecosto`: Share of total orders experiencing cost overruns.
+* **04. Rankings**
+  * `Ranking Sobrecosto Proveedor`: Dynamic supplier ranking by unfavorable PPV within the active filter context (`RANKX` + `ISINSCOPE` + `ALL`).
+
 ---
 ---
 
@@ -276,4 +298,26 @@ databricks-supply-chain-medallion/
 Las tablas Delta de Silver/Gold están conectadas a **Power BI Desktop** mediante un esquema estrella (`envios_limpios` + `dim_tarifas_proveedores_scd2`) con **medidas DAX** personalizadas (`RANKX`, `CALCULATE`, `ALL`) para monitorear la varianza de precio de compra (**PPV**) y entregas a tiempo (**OTD**).
 
 ![Supply Chain Control Tower](images/supply_chain_dashboard.png)
+
+### 📐 Medidas DAX y Modelado de Datos
+
+El reporte implementa un **Esquema en Estrella (Star Schema)** que conecta la tabla de hechos (`envios_limpios`) con los registros vigentes (`es_registro_actual = True`) de la dimensión SCD Tipo 2 de tarifas (`dim_tarifas_proveedores_scd2`) mediante una llave compuesta (`proveedor|producto|region`). Todas las métricas están organizadas en una tabla dedicada (`_Medidas`) dividida en cuatro carpetas:
+
+* **01. Costos y PPV**
+  * `Gasto Total Real`: Gasto total real de adquisiciones (`SUM`).
+  * `Gasto Estandar Base`: Costo estándar presupuestado (`[Gasto Total Real] - [PPV Total ($)]`).
+  * `PPV Total ($)`: Varianza neta de precio de compra en moneda (`SUM`).
+  * `PPV (%)`: Porcentaje de desviación de precio respecto al costo estándar (`DIVIDE`).
+  * `Costo Promedio por Orden`: Ticket o gasto promedio por envío (`DIVIDE`).
+* **02. Nivel de Servicio (OTD)**
+  * `% On-Time (OTD)`: Porcentaje de envíos entregados en o antes de la fecha prometida (`CALCULATE` + `DIVIDE`).
+  * `% OTD Global`: Promedio global de puntualidad de toda la operación, independiente de los filtros de fila (`CALCULATE` + `ALL`).
+  * `Desviacion vs OTD Global`: Diferencia en puntos porcentuales de un proveedor o región frente al promedio global.
+* **03. Volumen y Riesgo**
+  * `Total Ordenes`: Conteo de envíos únicos (`DISTINCTCOUNT`).
+  * `Ordenes con Sobrecosto`: Cantidad de órdenes con varianza desfavorable de precio (`ppv_monto > 0`).
+  * `% Ordenes con Sobrecosto`: Proporción del total de órdenes que presentaron sobrecosto.
+* **04. Rankings**
+  * `Ranking Sobrecosto Proveedor`: Ranking dinámico de proveedores según el monto de sobrecosto generado en el contexto filtrado (`RANKX` + `ISINSCOPE` + `ALL`).
+
 
