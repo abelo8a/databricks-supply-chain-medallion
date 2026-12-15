@@ -133,6 +133,11 @@ databricks-supply-chain-medallion/
 
 ![Lakeflow Declarative Pipeline DAG](images/lakeflow_dlt_dag.png)
 
+## 📊 Executive Dashboard (Power BI)
+
+The Silver/Gold Delta tables are connected to **Power BI Desktop** using a Star Schema (`envios_limpios` + `dim_tarifas_proveedores_scd2`) with custom **DAX measures** (`RANKX`, `CALCULATE`, `ALL`) to monitor Purchase Price Variance (**PPV**) and On-Time Delivery (**OTD**).
+
+![Supply Chain Control Tower](images/supply_chain_dashboard.png)
 ---
 ---
 
@@ -265,3 +270,10 @@ databricks-supply-chain-medallion/
 ### 📸 Ejecución del Pipeline y Linaje
 
 ![Lakeflow Declarative Pipeline DAG](images/lakeflow_dlt_dag.png)
+
+## 📊 Dashboard Ejecutivo (Power BI)
+
+Las tablas Delta de Silver/Gold están conectadas a **Power BI Desktop** mediante un esquema estrella (`envios_limpios` + `dim_tarifas_proveedores_scd2`) con **medidas DAX** personalizadas (`RANKX`, `CALCULATE`, `ALL`) para monitorear la varianza de precio de compra (**PPV**) y entregas a tiempo (**OTD**).
+
+![Supply Chain Control Tower](images/supply_chain_dashboard.png)
+
